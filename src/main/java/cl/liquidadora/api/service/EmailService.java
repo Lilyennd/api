@@ -37,12 +37,15 @@ public class EmailService {
     public void enviarBoleta(Integer idOrden) {
         Orden orden = ordenService.obtenerPorId(idOrden);
 
-        // La boleta solo existe cuando el pago fue aprobado
         if (!ESTADOS_PAGADOS.contains(orden.getEstado())) {
             throw new ReglaNegocioException("Solo se puede enviar la boleta de una orden con el pago aprobado.");
         }
         if (orden.getCorreoCliente() == null || orden.getCorreoCliente().isBlank()) {
             throw new ReglaNegocioException("La orden no tiene un correo asociado.");
+        }
+        if (remitente == null || remitente.isBlank()) {
+            throw new ReglaNegocioException(
+                    "Falta configurar el remitente: app.mail.from está vacío (revisa MAIL_USER o application.properties).");
         }
 
         try {
@@ -53,11 +56,13 @@ public class EmailService {
             helper.setSubject("Boleta compra #" + orden.getNumeroOrden());
             helper.setText(armarHtml(orden), true);
             mailSender.send(mensaje);
-               } catch (Exception e) {
+        } catch (Exception e) {
+            // DIAGNÓSTICO: muestra la causa real. Cuando funcione, vuelve al mensaje genérico.
             e.printStackTrace();
             Throwable causa = e;
             while (causa.getCause() != null) causa = causa.getCause();
-            throw new ReglaNegocioException("No se pudo enviar el correo: " + causa.getClass().getSimpleName() + " - " + causa.getMessage());
+            throw new ReglaNegocioException(
+                    "No se pudo enviar el correo: " + causa.getClass().getSimpleName() + " - " + causa.getMessage());
         }
     }
 
