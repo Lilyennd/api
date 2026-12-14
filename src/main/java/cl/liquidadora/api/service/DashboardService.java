@@ -5,11 +5,15 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
 public class DashboardService {
+    private static final List<String> ESTADOS_VENTA = List.of("Pagada", "Enviado", "Entregado");
+
     private final OrdenRepository ordenRepository;
     private final ProductoRepository productoRepository;
     private final UsuarioRepository usuarioRepository;
@@ -24,12 +28,12 @@ public class DashboardService {
     }
 
     public Map<String, Object> obtenerMetricas() {
-        BigDecimal ingresos = ordenRepository.sumarTotalPorEstado("Pagada");
+        BigDecimal ingresos = ordenRepository.sumarTotalPorEstados(ESTADOS_VENTA);
         Long unidades = productoRepository.sumarStockActivo();
 
         // Las claves son las mismas que lee el front-end en AdminDashboard.jsx
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("compras", ordenRepository.count());
+        m.put("compras", ordenRepository.countByEstadoIn(ESTADOS_VENTA));
         m.put("ingresos", ingresos != null ? ingresos : BigDecimal.ZERO);
         m.put("productos", productoRepository.countByActivoTrue());
         m.put("inventario_unidades", unidades != null ? unidades : 0L);
@@ -39,5 +43,17 @@ public class DashboardService {
         m.put("productos_criticos", productoRepository.contarCriticos());
         m.put("mensajes_sin_leer", contactoRepository.countByLeidoFalse());
         return m;
+    }
+
+    public List<Map<String, Object>> ventasPorCategoria() {
+        List<Map<String, Object>> resultado = new ArrayList<>();
+        for (Object[] fila : ordenRepository.ventasPorCategoria(ESTADOS_VENTA)) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("categoria", fila[0]);
+            item.put("ingresos", fila[1] != null ? fila[1] : BigDecimal.ZERO);
+            item.put("unidades", fila[2] != null ? fila[2] : 0L);
+            resultado.add(item);
+        }
+        return resultado;
     }
 }

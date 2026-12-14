@@ -2,6 +2,7 @@ package cl.liquidadora.api.controller;
 
 import cl.liquidadora.api.dto.OrdenRequest;
 import cl.liquidadora.api.model.Orden;
+import cl.liquidadora.api.service.EmailService;
 import cl.liquidadora.api.service.OrdenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,9 +23,11 @@ import java.util.Map;
 public class OrdenController {
 
     private final OrdenService ordenService;
+    private final EmailService emailService;
 
-    public OrdenController(OrdenService ordenService) {
+    public OrdenController(OrdenService ordenService, EmailService emailService) {
         this.ordenService = ordenService;
+        this.emailService = emailService;
     }
 
     private static boolean tieneRol(Authentication a, String rol) {
@@ -73,5 +76,16 @@ public class OrdenController {
                                                Authentication auth) {
         return ResponseEntity.ok(ordenService.cambiarEstado(id, body.get("estado"),
                 idActual(auth), tieneRol(auth, "ROLE_ADMIN")));
+    }
+
+    @PostMapping("/{id}/email")
+    @Operation(summary = "Enviar la boleta por correo al cliente de la orden (staff o dueño)")
+    public ResponseEntity<Map<String, String>> enviarBoleta(@PathVariable Integer id, Authentication auth) {
+        Orden orden = ordenService.obtenerPorId(id);
+        boolean duenio = orden.getUsuario() != null && orden.getUsuario().getIdUsuario().equals(idActual(auth));
+        if (!esStaff(auth) && !duenio) throw new AccessDeniedException("No tienes acceso a esta orden.");
+
+        emailService.enviarBoleta(id);
+        return ResponseEntity.ok(Map.of("mensaje", "Boleta enviada a " + orden.getCorreoCliente()));
     }
 }

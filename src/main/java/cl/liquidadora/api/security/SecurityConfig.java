@@ -46,9 +46,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/ordenes", "/ordenes/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/ordenes").hasAnyRole("CLIENTE", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/ordenes/*").hasAnyRole("CLIENTE", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/ordenes/*/email").authenticated()
                 // Usuarios
                 .requestMatchers(HttpMethod.GET, "/usuarios/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/usuarios/*").authenticated()
+                // Webpay: crear exige sesión; el retorno lo abre el navegador desde Transbank (sin token)
+                .requestMatchers(HttpMethod.POST, "/webpay/crear").hasRole("CLIENTE")
+                .requestMatchers("/webpay/retorno").permitAll()
                 // Todo lo demás: solo ADMIN
                 .anyRequest().hasRole("ADMIN"))
             .exceptionHandling(e -> e

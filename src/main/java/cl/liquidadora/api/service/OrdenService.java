@@ -21,6 +21,9 @@ public class OrdenService {
     static final List<String> ESTADOS = List.of(
             "Pendiente", "Procesando", "Pagada", "Pago fallido", "Enviado", "Entregado", "Cancelado");
 
+    // Estados en los que el stock de la orden ya fue descontado
+    private static final List<String> ESTADOS_CON_STOCK_DESCONTADO = List.of("Pagada", "Enviado", "Entregado");
+
     private final OrdenRepository ordenRepository;
     private final UsuarioRepository usuarioRepository;
     private final ProductoRepository productoRepository;
@@ -47,6 +50,12 @@ public class OrdenService {
 
     public Orden obtenerPorId(Integer id) {
         return ordenRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Orden no encontrada"));
+    }
+
+    // Lo usa el retorno de Webpay: el buy_order es el número de orden
+    public Orden obtenerPorNumero(String numeroOrden) {
+        return ordenRepository.findByNumeroOrden(numeroOrden)
                 .orElseThrow(() -> new RuntimeException("Orden no encontrada"));
     }
 
@@ -124,8 +133,10 @@ public class OrdenService {
     }
 
     /**
-     * Cliente: solo su orden, solo Pendiente -> Pagada / Pago fallido.
-     * Admin: cualquier estado. El stock baja al pagar y se repone si una orden pagada se cancela.
+     * Cliente: solo su orden, solo Pendiente -> Pago fallido (el pago real lo confirma Webpay).
+     * Admin y retorno de Webpay (esAdmin = true): cualquier estado.
+     * El stock baja al pasar a Pagada y se repone si una orden con stock descontado se cancela
+     * o queda como pago fallido.
      */
     @Transactional
     public Orden cambiarEstado(Integer id, String estado, Integer idActual, boolean esAdmin) {
@@ -136,15 +147,18 @@ public class OrdenService {
         if (!esAdmin) {
             boolean suya = orden.getUsuario() != null && orden.getUsuario().getIdUsuario().equals(idActual);
             if (!suya) throw new AccessDeniedException("No tienes acceso a esta orden.");
-            if (!estado.equals("Pagada") && !estado.equals("Pago fallido")) {
+            if (!estado.equals("Pago fallido")) {
                 throw new AccessDeniedException("Estado no permitido.");
             }
             if (!"Pendiente".equals(orden.getEstado())) {
                 throw new RuntimeException("La orden ya fue procesada.");
             }
         }
-        String anterior = orden.getEstado();
-        if (estado.equals("Pagada") && !"Pagada".equals(anterior)) {
+
+        boolean descontadoAntes = ESTADOS_CON_STOCK_DESCONTADO.contains(orden.getEstado());
+        boolean descontadoDespues = ESTADOS_CON_STOCK_DESCONTADO.contains(estado);
+
+        if (!descontadoAntes && descontadoDespues) {
             for (OrdenDetalle d : orden.getDetalles()) {
                 Producto p = d.getProducto();
                 if (p.getStock() < d.getCantidad()) {
@@ -152,12 +166,13 @@ public class OrdenService {
                 }
                 p.setStock(p.getStock() - d.getCantidad());
             }
-        } else if (estado.equals("Cancelado") && "Pagada".equals(anterior)) {
+        } else if (descontadoAntes && !descontadoDespues) {
             for (OrdenDetalle d : orden.getDetalles()) {
                 Producto p = d.getProducto();
                 p.setStock(p.getStock() + d.getCantidad());
             }
         }
+
         orden.setEstado(estado);
         return ordenRepository.save(orden);
     }
