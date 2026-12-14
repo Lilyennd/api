@@ -35,6 +35,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/productos/criticos").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/productos", "/productos/*", "/productos/ofertas",
                         "/categorias", "/categorias/*", "/blogs", "/blogs/*", "/regiones", "/comunas").permitAll()
+                // Fotos subidas: las ve cualquiera (el <img> no envía token)
+                .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                // Subir fotos: solo ADMIN
+                .requestMatchers(HttpMethod.POST, "/imagenes/**").hasRole("ADMIN")
                 // Blogs solo ADMIN
                 .requestMatchers(HttpMethod.POST, "/blogs").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/blogs/*").hasRole("ADMIN")
